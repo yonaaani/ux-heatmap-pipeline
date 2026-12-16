@@ -34,7 +34,16 @@ python -m venv .venv
 
 ## Ваги моделей
 
-Ваги не зберігаються в репозиторії через розмір і ліцензії. Їх треба покласти в такі папки:
+Ваги не зберігаються в самому репозиторії через розмір. Ваги кроків 1 і 3 викладено в релізі
+[weights-v1](https://github.com/yonaaani/ux-heatmap-pipeline/releases/tag/weights-v1):
+
+```bash
+curl -L -o models/yolo11x_rico25/best.pt https://github.com/yonaaani/ux-heatmap-pipeline/releases/download/weights-v1/yolo11x_rico25_best.pt
+curl -L -O https://github.com/yonaaani/ux-heatmap-pipeline/releases/download/weights-v1/step3_models.zip
+tar -xf step3_models.zip   # створить models/step3/
+```
+
+Ваги мають лежати в таких папках:
 
 - `models/omniparser/icon_detect/` — OmniParser v2 (Microsoft, AGPL-3.0):
   ```bash
