@@ -59,6 +59,6 @@ python -m venv .venv
 
 1. Запустіть сервер: `.venv/Scripts/python figma_plugin/server.py` (адреса `http://localhost:8765`).
 2. У Figma desktop: Plugins → Development → Import plugin from manifest → `figma_plugin/plugin/manifest.json`.
-3. Виділіть фрейм і натисніть «Аналізувати».
+3. Виділіть фрейм і натисніть «Аналізувати». Кнопка «Звіт PDF для клієнта» збирає звіт з оцінкою, картами уваги, проблемами та «було → стало»; копія зберігається в «Завантаження».
 
 Аналіз виконується локально, дані нікуди не надсилаються.

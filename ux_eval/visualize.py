@@ -1,4 +1,4 @@
-"""Візуалізація звіту: макет, дальтонізм, теплові карти, траєкторія погляду, шум, Thumb Zone, макет після плану."""
+"""Візуалізація звіту: макет, дальтонізм, теплові карти, траєкторія погляду, шум, зона великого пальця, макет після плану."""
 from __future__ import annotations
 
 import cv2
@@ -59,10 +59,10 @@ def report_panel(report: dict, title: str = "", after: dict | None = None) -> Im
     tiles = [
         ("1 · Макет і елементи", Image.fromarray(rgb.copy()), None),
         ("2 · Дейтеранопія", Image.fromarray(cvd), None),
-        ("3 · Увага 0.5–1.5 с (7: AoI)", Image.fromarray(_heat(rgb, maps["1s"])), "1s"),
-        ("3–4 · Увага 7+ с + маршрут", Image.fromarray(_heat(rgb, maps["7s"])), None),
+        ("3 · Увага за 1 с (7: частка уваги)", Image.fromarray(_heat(rgb, maps["1s"])), "1s"),
+        ("3–4 · Увага за 7 с і маршрут", Image.fromarray(_heat(rgb, maps["7s"])), None),
         ("5 · Візуальний шум", Image.fromarray(_heat(rgb, report["_clutter_map"], 0.6)), None),
-        ("6 · Thumb Zone", Image.fromarray(_zones(rgb, report["_zones"])), None),
+        ("6 · Зона великого пальця", Image.fromarray(_zones(rgb, report["_zones"])), None),
     ]
     if after is not None:
         a = after["_after_report"]["_rgb"]
@@ -92,16 +92,19 @@ def report_panel(report: dict, title: str = "", after: dict | None = None) -> Im
     h = nrow * (th + cap + gap) - 24  # низ сітки — для підписів нижче
     s = report["scores"]
     iss = s["issues"]
+    c = lambda x: str(x).replace(".", ",")  # десяткова кома
+    import torch
+    dev = "з відеокартою" if torch.cuda.is_available() else "на процесорі"
     d.text((gap, h + head + 34),
-           f"Оцінка {s['overall']}/100   ·   чистота {s['cleanliness']}/100   ·   "
-           f"увага до CTA {s['cta_attention_1s']}%   ·   проблеми: {iss['critical']} критичних, "
-           f"{iss['major']} важливих, {iss['minor']} порад   ·   {report['elapsed_ms']} мс на CPU",
+           f"Оцінка {c(s['overall'])}/100   ·   чистота {c(s['cleanliness'])}/100   ·   "
+           f"частка уваги до кнопки дії {c(s['cta_attention_1s'])} %   ·   проблеми: {iss['critical']} критичних, "
+           f"{iss['major']} важливих, {iss['minor']} порад   ·   {c(round(report['elapsed_ms'] / 1000, 1))} с {dev}",
            font=_font(15, False), fill=(30, 30, 40))
     if after is not None:
         b, a = after["before"], after["after"]
         d.text((gap, h + head + 56),
-               f"Крок 8, якщо застосувати план: оцінка {b['overall']} → {a['overall']}   ·   "
-               f"проблем критичних {b['issues']['critical']} → {a['issues']['critical']}   ·   "
-               f"увага до CTA {b['cta_attention_1s']}% → {a['cta_attention_1s']}%",
+               f"Крок 8, якщо застосувати план: оцінка {c(b['overall'])} → {c(a['overall'])}   ·   "
+               f"критичних проблем {b['issues']['critical']} → {a['issues']['critical']}   ·   "
+               f"частка уваги до кнопки дії {c(b['cta_attention_1s'])} % → {c(a['cta_attention_1s'])} %",
                font=_font(15, False), fill=(30, 30, 40))
     return panel

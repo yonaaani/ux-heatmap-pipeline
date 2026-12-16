@@ -44,6 +44,8 @@ KIND_UA = {"scale": "збільшити на місці", "local": "перемі
            "insert": "звільнити рядок під заголовком і поставити кнопку туди",
            "global": "перемістити на вільне місце нижче головного заголовка"}
 
+TRUST_HIGH = 0.5  # T ≥ 0,5 — висока довіра до приросту уваги
+
 
 def _integral(m: np.ndarray) -> np.ndarray:
     ii = np.zeros((m.shape[0] + 1, m.shape[1] + 1), np.float64)
@@ -279,6 +281,10 @@ def cta_options(report: dict, model=None, per_kind: int | None = None) -> dict |
                         "confirmed": fb > fb_before})
     for o in options:
         o["gain_1s"] = round(o["after"]["1s"] - before, 2)
+        d_ind = o["fallback_after"] - o["fallback_before"]
+        # довіра T: яку частку приросту бачить незалежна модель (Itti–Koch), що не брала участі у виборі
+        o["trust_T"] = round(d_ind / o["gain_1s"], 2) if o["gain_1s"] > 0 else None
+        o["trust"] = None if o["trust_T"] is None else ("висока" if o["trust_T"] >= TRUST_HIGH else "низька")
     ranked = _ranked(options)
     return {"cta": cta.id, "before_1s": round(before, 2), "options": options, "ranked": ranked,
             "best": ranked[0] if ranked else None}

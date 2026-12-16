@@ -98,6 +98,7 @@
   /* нижня панель */
   footer { padding: 10px 16px 14px; background: linear-gradient(to top, var(--bg) 70%, transparent); display: grid; gap: 6px; }
   .cta { width: 100%; border: 0; background: var(--ink); color: var(--on-ink); padding: 12px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; }
+  .icon-ghost { display: flex; align-items: center; justify-content: center; gap: 6px; }
   .ghost { width: 100%; border: 1px solid var(--line); background: var(--surface); padding: 10px 16px; border-radius: 999px; font-weight: 500; }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   #status { min-height: 16px; text-align: center; font-size: 11px; }
@@ -140,7 +141,7 @@
   <section id="v-busy" hidden>
     <div class="spinner"></div>
     <h1 class="center">Аналізую макет…</h1>
-    <p class="sub center"><span id="busy-name"></span><br><span id="busy-time">0 с</span> · звичайний екран 10–20 с, довга сторінка до хвилини</p>
+    <p class="sub center"><span id="busy-name"></span><br><span id="busy-time">0 с</span> · звичайний екран 2–5 с, перший запуск після старту сервера до 30 с, довга сторінка до хвилини</p>
     <ul class="doing panel" style="padding:12px 14px">
       <li>читаю шари: кнопки, тексти, картинки</li>
       <li>карти уваги за 1, 3 і 7 секунд і маршрут погляду</li>
@@ -187,6 +188,10 @@
       <button id="draw" class="ghost">Шари на полотні</button>
       <button id="again" class="ghost">Аналізувати знову</button>
     </div>
+    <button id="report" class="ghost icon-ghost" style="margin-top:6px" title="PDF для клієнта: оцінка, карти уваги, проблеми з поясненнями, «було → стало»">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3 3 3-3"/></svg>
+      <span>Звіт PDF для клієнта</span>
+    </button>
   </div>
 </footer>
 
@@ -285,6 +290,9 @@ function render(res) {
       var f = el("div", "fix");
       f.appendChild(el("div", "", "→ " + it.fix_text));
       if (it.advice_only) f.appendChild(el("div", "why", "Не застосовується автоматично: " + it.advice_only + "."));
+      if (it.trust_T !== null && it.trust_T !== undefined)
+        f.appendChild(el("div", "why", "Довіра до прогнозу T = " + it.trust_T.toFixed(2) +
+          (it.trust_T >= 0.5 ? " — висока: приріст підтверджує незалежна модель." : " — низька: незалежна модель бачить лише частину приросту.")));
       if ((it.options || []).length) {
         var ul = el("ul", "opts");
         it.options.forEach(function (line) { ul.appendChild(el("li", "", line)); });
@@ -326,7 +334,7 @@ async function analyze(layout, png) {
   busy(true); status("");
   try {
     var r = await fetch(api() + "/analyze", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ layout: layout, png_b64: b64FromBytes(png), fast_clutter: $("fast").checked, step1: true }) });
+      body: JSON.stringify({ layout: layout, png_b64: b64FromBytes(png), fast_clutter: $("fast").checked, step1: true, frame_name: frameName }) });
     var res = await r.json();
     if (!r.ok) throw new Error(res.error || r.status);
     last = res; busy(false); render(res); status("");
@@ -350,6 +358,22 @@ $("apply-all").onclick = function () {
   var fixes = last.issues.filter(function (i) { return i.fix && !i.advice_only; }).map(function (i) { return i.fix; });
   if (!fixes.length) { status("Немає виправлень, які можна застосувати автоматично — решта лише поради."); return; }
   send({ type: "apply", fixes: fixes });
+};
+$("report").onclick = async function () {
+  if (!last) return;
+  var b = $("report"), lbl = b.querySelector("span");
+  b.disabled = true; lbl.textContent = "Готую звіт…"; status("");
+  try {
+    var r = await fetch(api() + "/report", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ analysis_id: last.analysis_id, frame_name: frameName }) });
+    var res = await r.json();
+    if (res.error) throw new Error(res.error);
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytesFromB64(res.pdf_b64)], { type: "application/pdf" }));
+    a.download = res.file; document.body.appendChild(a); a.click(); a.remove();
+    status(res.saved_path ? "Звіт збережено: " + res.saved_path : "Звіт готовий: " + res.file);
+  } catch (e) { status("Не вдалося зробити звіт: " + e.message); }
+  b.disabled = false; lbl.textContent = "Звіт PDF для клієнта";
 };
 $("draw").onclick = function () {
   if (!last) return;

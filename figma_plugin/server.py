@@ -112,6 +112,10 @@ def _jpeg(img) -> str:
 
 def overlays(r: dict) -> list[dict]:
     """Картинки для шарів у Figma (той самий розмір, що й фрейм) — як плитки підсумкової панелі."""
+    return [{"name": n, "jpeg_b64": _jpeg(im)} for n, im in overlay_images(r)]
+
+
+def overlay_images(r: dict) -> list:
     rgb, maps = r["_rgb"], r["_maps"]
     out = []
     out.append(("1 · Елементи зі структури Figma (тип кожного)", typed_boxes(rgb, r["_layout"].elements, "Структура Figma")))
@@ -119,15 +123,15 @@ def overlays(r: dict) -> list[dict]:
     out.append(("2 · Дейтеранопія", Image.fromarray(cvd)))
     t = Image.fromarray(_heat(rgb, maps["1s"]))
     _boxes(t, r, "1s")
-    out.append(("3 · Увага 0.5–1.5 с (7: частка уваги, %)", t))
-    out.append(("3 · Увага 3–5 с", Image.fromarray(_heat(rgb, maps["3s"]))))
+    out.append(("3 · Увага за 1 с (7: частка уваги, %)", t))
+    out.append(("3 · Увага за 3 с", Image.fromarray(_heat(rgb, maps["3s"]))))
     t = Image.fromarray(_heat(rgb, maps["7s"]))
     _scanpath(t, r["scanpath"])
-    out.append(("3–4 · Увага 7+ с і маршрут погляду", t))
+    out.append(("3–4 · Увага за 7 с і маршрут погляду", t))
     out.append(("5 · Візуальний шум", Image.fromarray(_heat(rgb, r["_clutter_map"], 0.6))))
     if r.get("_zones") is not None:
         out.append(("6 · Зона великого пальця", Image.fromarray(_zones(rgb, r["_zones"]))))
-    return [{"name": n, "jpeg_b64": _jpeg(im)} for n, im in out]
+    return out
 
 
 TYPE_COLORS = {"button": (230, 30, 60), "heading": (30, 110, 230), "text": (60, 160, 230), "price": (0, 150, 120),
@@ -277,6 +281,10 @@ def analyze(req: dict) -> dict:
             opt = i["fix"].get("cta_option")
             if opt is None:
                 advice[id(i)] = "пошук не знайшов місця чи розміру, що помітно піднімає увагу до кнопки — вирішує дизайнер"
+            elif opt.get("trust_T") is not None and opt["trust_T"] < 0.5 and opt["kind"] in ("insert", "global"):
+                advice[id(i)] = (f"{opt['kind_ua']} — зміна структури макета з низькою довірою (T = {opt['trust_T']:.2f}: "
+                                 f"незалежна модель бачить лише частину приросту), вирішує дизайнер "
+                                 f"(прогноз уваги за 1 с: {cta_res['before_1s']} → {opt['after']['1s']} %)")
             elif opt["kind"] in ("insert", "global"):
                 advice[id(i)] = (f"{opt['kind_ua']} — це зміна структури макета, вирішує дизайнер "
                                  f"(прогноз уваги за 1 с: {cta_res['before_1s']} → {opt['after']['1s']} %, див. «Шари результатів»)")
@@ -299,9 +307,11 @@ def analyze(req: dict) -> dict:
         issues.append({"severity": i["severity"], "code": i["code"], "message": named(i["message"]),
                        "fix": i.get("fix"), "fix_text": named(_fix_text(i.get("fix"), r["_layout"])),
                        "advice_only": advice[id(i)] if i.get("fix") else None,
-                       "options": [named(x.strip()) for x in _cta_option_lines(r)] if i["code"] == "cta_low_attention" else []})
+                       "options": [named(x.strip()) for x in _cta_option_lines(r)] if i["code"] == "cta_low_attention" else [],
+                       "trust_T": (((i.get("fix") or {}).get("cta_option") or {}).get("trust_T")
+                                   if i["code"] == "cta_low_attention" else None)})
     aid = uuid.uuid4().hex[:12]
-    _CACHE[aid] = {"report": r, "effect": wi}
+    _CACHE[aid] = {"report": r, "effect": wi, "issues": issues, "frame_name": req.get("frame_name") or "Макет"}
     while len(_CACHE) > 5:
         _CACHE.pop(next(iter(_CACHE)))
     pub = public_report(r)
@@ -318,6 +328,33 @@ def analyze(req: dict) -> dict:
             "step1": {k: v for k, v in s1.items() if not k.startswith("_")} if s1 else None,
             "overlays": ([{"name": "0 · Крок 1: розпізнано з картинки фрейму", "jpeg_b64": _jpeg(s1["_overlay"])}]
                          if s1 and s1.get("ok") else []) + overlays(r) + cta_overlays(r)}
+
+
+def make_report(req: dict) -> dict:
+    """PDF-звіт для клієнта за результатом аналізу; копія — у «Завантаження» користувача."""
+    from report import build_pdf
+    item = _CACHE.get(req.get("analysis_id", ""))
+    if not item:
+        raise ValueError("Результат аналізу не знайдено — проаналізуйте фрейм ще раз")
+    r, wi = item["report"], item["effect"]
+    title = req.get("frame_name") or item["frame_name"]
+    after = None
+    if wi and wi.get("_after_report") is not None and wi["_after_report"].get("_rgb") is not None:
+        after = Image.fromarray(np.asarray(wi["_after_report"]["_rgb"]).astype(np.uint8))
+    effect = {"before": wi["before"], "after": wi["after"]} if wi else None
+    pdf = build_pdf(title, public_report(r)["scores"], item["issues"], effect,
+                    Image.fromarray(np.asarray(r["_rgb"]).astype(np.uint8)), overlay_images(r), after)
+    safe = "".join(c if c.isalnum() or c in " -_" else "_" for c in title).strip()[:60] or "макет"
+    name = f"UX-звіт {safe} {time.strftime('%Y-%m-%d %H-%M')}.pdf"
+    saved = None
+    for folder in (Path.home() / "Downloads", Path(ROOT) / "out" / "reports"):
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(pdf)
+            saved = saved or str(folder / name)
+        except OSError:
+            pass
+    return {"file": name, "saved_path": saved, "pdf_b64": base64.b64encode(pdf).decode()}
 
 
 LLM_IMAGE_SIDE = 768
@@ -410,7 +447,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/analyze":
                 return self._send(200, analyze(req))
             if self.path == "/advice":
-                return self._send(200, advice(req))
+                res = advice(req)
+                return self._send(200 if res.get("ok") else 503, res)  # 503: мовна модель недоступна
+            if self.path == "/report":
+                return self._send(200, make_report(req))
             self._send(404, {"error": "not found"})
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()

@@ -263,6 +263,10 @@ def _entropy(x: np.ndarray) -> float:
     nb = int(np.ceil(np.sqrt(x.size)))
     if nb == 1:
         return 0.0
+    try:
+        np.histogram_bin_edges(x, bins=nb - 1)
+    except ValueError:  # майже однотонна смуга (порожній фрейм): біни не будуються, ентропія 0
+        return 0.0
     # histc MATLAB: біни [e_k, e_k+1) і окремий останній бін для x == max — це гістограма numpy з тими самими
     # межами, з якої значення, рівні максимуму, перенесено в окремий бін (у 10+ разів швидше за digitize)
     cnt, _ = np.histogram(x, bins=nb - 1)

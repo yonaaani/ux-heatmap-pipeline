@@ -100,8 +100,10 @@ def _cta_option_lines(report: dict) -> list[str]:
         if best:
             mark = "✓" if best["confirmed"] and best["gain_1s"] > 0 else "✗"
             star = " ← у плані" if res["best"] is not None and best is res["best"] else ""
+            tr = best.get("trust_T")
+            trust = f", довіра T = {tr:.2f} ({best['trust']})" if tr is not None else ""
             lines.append(f"   • {best['kind_ua']} (кнопка ×{best['scale']}): {res['before_1s']} → "
-                         f"{best['after']['1s']} % {mark}{star}")
+                         f"{best['after']['1s']} % {mark}{trust}{star}")
     return lines
 
 

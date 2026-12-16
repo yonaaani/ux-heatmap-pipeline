@@ -344,7 +344,7 @@ def evaluate(layout: Layout | None = None, rgb: np.ndarray | None = None, salien
             if share < CTA_MIN_SHARE:
                 # більша й жирніша кнопка; якщо й колір слабкий — разом із новою парою кольорів (інакше
                 # виправлення кольору не дає уваги, а збільшення без кольору — контрасту)
-                grow = {"box": [x - 8, y - 8, w + 16, h + 16], "font_size": el.font_size + 2, "bold": True}
+                grow = {"box": [max(0, x - 8), max(0, y - 8), w + 16, h + 16], "font_size": el.font_size + 2, "bold": True}
                 fix = {"id": el.id, "set": {**(color_fix["set"] if color_fix else {}), **grow}}
                 issues.append(_issue(
                     "critical", "cta_low_attention", el.id,
